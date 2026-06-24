@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>純前端 PDF 合併工具</title>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+        }
+        .status {
+            margin-top: 15px;
+            color: #666;
+        }
+        button {
+            padding: 10px 15px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:disabled {
+            background-color: #ccc;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>純前端 PDF 合併工具</h2>
+    <p>請選擇要合併的 PDF 檔案（可按住 Ctrl/Cmd 多選）：</p>
+    
+    <input type="file" id="fileInput" accept="application/pdf" multiple>
+    <br><br>
+    <button id="mergeBtn" disabled>合併並下載 PDF</button>
+    
+    <div class="status" id="statusText"></div>
+
+    <script>
+        const fileInput = document.getElementById('fileInput');
+        const mergeBtn = document.getElementById('mergeBtn');
+        const statusText = document.getElementById('statusText');
+
+        // 當使用者選擇檔案時，啟用按鈕
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length > 0) {
+                mergeBtn.disabled = false;
+                statusText.innerText = `已選擇 ${fileInput.files.length} 個檔案`;
+            } else {
+                mergeBtn.disabled = true;
+                statusText.innerText = '';
+            }
+        });
+
+        // 點擊合併按鈕
+        mergeBtn.addEventListener('click', async () => {
+            const files = fileInput.files;
+            if (files.length === 0) return;
+
+            statusText.innerText = '正在處理中，請稍候...';
+            mergeBtn.disabled = true;
+
+            try {
+                // 1. 建立一個全新的 PDF 文件
+                const mergedPdf = await PDFLib.PDFDocument.create();
+
+                // 2. 依序讀取並合併每個檔案
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    
+                    // 將檔案轉為 ArrayBuffer
+                    const fileArrayBuffer = await file.arrayBuffer();
+                    
+                    // 載入該 PDF
+                    const pdfDoc = await PDFLib.PDFDocument.load(fileArrayBuffer);
+                    
+                    // 複製該 PDF 的所有頁面
+                    const copiedPages = await mergedPdf.copyPages(pdfDoc, pdfDoc.getPageIndices());
+                    
+                    // 將頁面加到新的 PDF 中
+                    copiedPages.forEach((page) => mergedPdf.addPage(page));
+                }
+
+                // 3. 儲存合併後的 PDF
+                const mergedPdfBytes = await mergedPdf.save();
+
+                // 4. 觸發瀏覽器下載
+                const blob = new Blob([mergedPdfBytes], { type: 'application/pdf' });
+                const url = URL.createObjectURL(blob);
+                
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'combined.pdf';
+                document.body.appendChild(a);
+                a.click();
+                
+                // 清理記憶體
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                statusText.innerText = '合併成功！已開始下載。';
+            } catch (error) {
+                console.error(error);
+                statusText.innerText = '合併失敗，請檢查檔案是否損壞或有加密。';
+            } finally {
+                mergeBtn.disabled = false;
+            }
+        });
+    </script>
+
+</body>
+</html>
